@@ -1,0 +1,82 @@
+{
+  "info": {
+    "name": "IntuitiveCare API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Listar operadoras",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "http://localhost:8000/api/operadoras?page=1&limit=10",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8000",
+          "path": ["api", "operadoras"],
+          "query": [
+            {"key": "page", "value": "1"},
+            {"key": "limit", "value": "10"}
+          ]
+        }
+      }
+    },
+    {
+      "name": "Buscar operadoras",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "http://localhost:8000/api/operadoras?page=1&limit=10&q=unimed",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8000",
+          "path": ["api", "operadoras"],
+          "query": [
+            {"key": "page", "value": "1"},
+            {"key": "limit", "value": "10"},
+            {"key": "q", "value": "unimed"}
+          ]
+        }
+      }
+    },
+    {
+      "name": "Detalhe operadora",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "http://localhost:8000/api/operadoras/00000000000000",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8000",
+          "path": ["api", "operadoras", "00000000000000"]
+        }
+      }
+    },
+    {
+      "name": "Historico despesas",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "http://localhost:8000/api/operadoras/00000000000000/despesas",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8000",
+          "path": ["api", "operadoras", "00000000000000", "despesas"]
+        }
+      }
+    },
+    {
+      "name": "Estatisticas",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "http://localhost:8000/api/estatisticas",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8000",
+          "path": ["api", "estatisticas"]
+        }
+      }
+    }
+  ]
+}

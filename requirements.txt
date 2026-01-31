@@ -1,0 +1,2 @@
+# Use requirements-base.txt for ETL steps (1-3)
+# Use requirements-api.txt for API/tests (Flask)

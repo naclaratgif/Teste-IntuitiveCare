@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.idea/
+.DS_Store
+*.iml
+
+# Data outputs
+/data/
+
+# Local env
+.env
+
+# Node (if added later)
+node_modules/
+
+# OS
+.DS_Store
+
+# Archives
+Teste_ana_clara_cardoso_freitas.zip

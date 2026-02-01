@@ -75,8 +75,9 @@
     <div class="grid">
       <div class="card">
         <div class="toolbar">
-          <input type="text" v-model="query" placeholder="Buscar por CNPJ ou Razao Social" />
-          <button @click="fetchOperadoras(1)">Buscar</button>
+          <input type="text" v-model="query" placeholder="Buscar por CNPJ ou Razao Social" :disabled="detailMode" />
+          <button @click="fetchOperadoras(1)" :disabled="detailMode">Buscar</button>
+          <button v-if="detailMode" @click="prevPage()" style="background: #6f6a5f;">Voltar</button>
         </div>
 
         <div v-if="loading" class="loading">Carregando...</div>
@@ -92,11 +93,11 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="o in operadoras" :key="o.CNPJ">
-              <td>{{ o.CNPJ }}</td>
-              <td>{{ o.RazaoSocial }}</td>
-              <td>{{ o.UF }}</td>
-              <td><button @click="selectOperadora(o.CNPJ)">Detalhes</button></td>
+            <tr v-for="o in operadoras" :key="o.cnpj">
+              <td>{{ o.cnpj }}</td>
+              <td>{{ o.razao_social }}</td>
+              <td>{{ o.uf }}</td>
+              <td><button @click="selectOperadora(o.cnpj)">Detalhes</button></td>
             </tr>
           </tbody>
         </table>
@@ -104,35 +105,36 @@
         <div v-if="!loading && !operadoras.length" class="muted">Nenhum resultado encontrado.</div>
 
         <div class="pagination">
-          <button @click="prevPage" :disabled="page <= 1">Anterior</button>
+          <button @click="prevPage" :disabled="page <= 1 && !detailMode">
+            {{ detailMode && page === 1 ? 'Voltar' : 'Anterior' }}
+          </button>
           <div class="muted">Pagina {{ page }} de {{ totalPages }}</div>
-          <button @click="nextPage" :disabled="page >= totalPages">Proxima</button>
+          <button @click="nextPage" :disabled="page >= totalPages || detailMode">Proxima</button>
+        </div>
+
+        <div class="card" style="margin-top:20px;" v-if="chartData">
+          <h2>{{ selected ? 'Despesas por Trimestre - ' + selected.razao_social : 'Distribuicao de despesas por UF' }}</h2>
+          <canvas id="ufChart" height="120"></canvas>
         </div>
       </div>
 
-      <div class="card detail">
+      <div class="card detail" v-if="selected">
         <h2>Detalhes</h2>
-        <div v-if="!selected">Selecione uma operadora na tabela.</div>
-        <div v-else>
-          <div><strong>Razao Social:</strong> {{ selected.RazaoSocial }}</div>
-          <div><strong>CNPJ:</strong> {{ selected.CNPJ }}</div>
-          <div><strong>Registro ANS:</strong> {{ selected.RegistroANS }}</div>
-          <div><strong>Modalidade:</strong> {{ selected.Modalidade }}</div>
-          <div><strong>UF:</strong> {{ selected.UF }}</div>
+        <div>
+          <div><strong>Razao Social:</strong> {{ selected.razao_social }}</div>
+          <div><strong>CNPJ:</strong> {{ selected.cnpj }}</div>
+          <div><strong>Registro ANS:</strong> {{ selected.registro_ans || 'N/A' }}</div>
+          <div><strong>Modalidade:</strong> {{ selected.modalidade }}</div>
+          <div><strong>UF:</strong> {{ selected.uf }}</div>
 
           <h3>Historico de despesas</h3>
           <ul>
-            <li v-for="d in despesas" :key="d.Trimestre">
-              {{ d.Trimestre }} - R$ {{ d.ValorDespesas }}
+            <li v-for="d in despesas" :key="d.trimestre">
+              {{ d.trimestre }} - R$ {{ parseFloat(d.valor_despesas).toLocaleString('pt-BR', {minimumFractionDigits: 2}) }}
             </li>
           </ul>
         </div>
       </div>
-    </div>
-
-    <div class="card" style="margin-top:20px;">
-      <h2>Distribuicao de despesas por UF</h2>
-      <canvas id="ufChart" height="120"></canvas>
     </div>
   </div>
 
@@ -154,6 +156,10 @@
           selected: null,
           despesas: [],
           chart: null,
+          chartData: null,
+          detailMode: false,
+          previousQuery: '',
+          previousPage: 1,
         }
       },
       computed: {
@@ -168,55 +174,233 @@
           try {
             const q = this.query ? `&q=${encodeURIComponent(this.query)}` : '';
             const res = await fetch(`${API}/api/operadoras?page=${page}&limit=${this.limit}${q}`);
+            if (!res.ok) {
+              throw new Error(`HTTP ${res.status}`);
+            }
             const data = await res.json();
-            this.operadoras = data.data;
-            this.total = data.total;
-            this.page = data.page;
+            this.operadoras = data.data || [];
+            this.total = data.total || 0;
+            this.page = data.page || page;
           } catch (e) {
-            this.error = 'Falha ao carregar operadoras.';
+            console.error('Erro ao buscar operadoras:', e);
+            this.error = `Falha ao carregar operadoras: ${e.message}`;
+            this.operadoras = [];
           } finally {
             this.loading = false;
           }
         },
         async selectOperadora(cnpj) {
+          // Salva estado atual antes de entrar no modo detalhe
+          if (!this.detailMode) {
+            this.previousQuery = this.query;
+            this.previousPage = this.page;
+          }
+          
+          this.detailMode = true;
+          this.query = cnpj;
+          this.page = 1;
+          
+          // Busca apenas a operadora selecionada
+          await this.fetchOperadoras(1);
+          
+          // Se não encontrou na busca, não tenta carregar detalhes
+          if (this.operadoras.length === 0) {
+            this.error = 'Operadora não encontrada. CNPJ pode ser inválido ou não estar cadastrado.';
+            this.detailMode = false;
+            this.query = this.previousQuery;
+            this.page = this.previousPage;
+            return;
+          }
+          
+          // Carrega detalhes
           this.selected = null;
           this.despesas = [];
           try {
             const res = await fetch(`${API}/api/operadoras/${cnpj}`);
-            if (!res.ok) throw new Error('notfound');
+            if (!res.ok) {
+              if (res.status === 404) {
+                this.error = 'Operadora não encontrada. CNPJ pode ser inválido ou não estar cadastrado.';
+                this.detailMode = false;
+                this.query = this.previousQuery;
+                this.page = this.previousPage;
+                return;
+              }
+              throw new Error(`HTTP ${res.status}`);
+            }
             this.selected = await res.json();
 
             const d = await fetch(`${API}/api/operadoras/${cnpj}/despesas`);
-            const djson = await d.json();
-            this.despesas = djson.despesas || [];
+            if (d.ok) {
+              const djson = await d.json();
+              this.despesas = djson.despesas || [];
+              // Atualiza gráfico com dados da operadora
+              this.loadChart();
+            }
           } catch (e) {
-            this.error = 'Falha ao carregar detalhes.';
+            console.error('Erro ao carregar detalhes:', e);
+            this.error = 'Falha ao carregar detalhes da operadora.';
+            this.detailMode = false;
+            this.query = this.previousQuery;
+            this.page = this.previousPage;
           }
         },
         nextPage() {
           if (this.page < this.totalPages) this.fetchOperadoras(this.page + 1);
         },
         prevPage() {
-          if (this.page > 1) this.fetchOperadoras(this.page - 1);
+          if (this.detailMode && this.page === 1) {
+            // Volta para a lista completa
+            this.detailMode = false;
+            this.query = this.previousQuery;
+            this.page = this.previousPage;
+            this.selected = null;
+            this.despesas = [];
+            this.fetchOperadoras(this.previousPage);
+            // Atualiza gráfico para mostrar dados gerais
+            this.loadChart();
+          } else if (this.page > 1) {
+            this.fetchOperadoras(this.page - 1);
+          }
+          // Atualiza gráfico quando volta para lista geral
+          if (!this.detailMode) {
+            this.loadChart();
+          }
         },
         async loadChart() {
-          const res = await fetch(`${API}/api/estatisticas`);
-          const data = await res.json();
-          const labels = data.despesas_por_uf.map(i => i.UF);
-          const values = data.despesas_por_uf.map(i => i.Total);
-          const ctx = document.getElementById('ufChart');
-          if (this.chart) this.chart.destroy();
-          this.chart = new Chart(ctx, {
-            type: 'bar',
-            data: {
-              labels,
-              datasets: [{
-                label: 'Total de Despesas',
-                data: values,
-                backgroundColor: '#e4572e',
-              }]
-            },
-            options: { responsive: true, plugins: { legend: { display: false } } }
+          try {
+            // Se há uma operadora selecionada, mostra despesas por trimestre
+            if (this.selected && this.despesas.length > 0) {
+              this.loadOperadoraChart();
+              return;
+            }
+            
+            // Caso contrário, mostra distribuição geral por UF
+            const res = await fetch(`${API}/api/estatisticas`);
+            if (!res.ok) {
+              console.error('Erro ao carregar estatísticas:', res.status);
+              this.chartData = null;
+              return;
+            }
+            const data = await res.json();
+            if (!data.despesas_por_uf || data.despesas_por_uf.length === 0) {
+              console.warn('Nenhum dado de despesas por UF disponível');
+              this.chartData = null;
+              return;
+            }
+            this.chartData = {
+              labels: data.despesas_por_uf.map(i => i.uf),
+              values: data.despesas_por_uf.map(i => parseFloat(i.total)),
+              type: 'uf'
+            };
+            
+            this.renderChart();
+          } catch (e) {
+            console.error('Erro ao carregar gráfico:', e);
+            this.chartData = null;
+          }
+        },
+        loadOperadoraChart() {
+          // Agrupa despesas por trimestre
+          const porTrimestre = {};
+          this.despesas.forEach(d => {
+            const trimestre = d.trimestre;
+            if (!porTrimestre[trimestre]) {
+              porTrimestre[trimestre] = 0;
+            }
+            porTrimestre[trimestre] += parseFloat(d.valor_despesas);
+          });
+          
+          // Ordena trimestres
+          const trimestres = Object.keys(porTrimestre).sort();
+          const valores = trimestres.map(t => porTrimestre[t]);
+          
+          this.chartData = {
+            labels: trimestres,
+            values: valores,
+            type: 'trimestre'
+          };
+          
+          this.renderChart();
+        },
+        formatValue(value) {
+          const absValue = Math.abs(value);
+          
+          if (absValue >= 1000000000) {
+            // Bilhões (1.000.000.000+)
+            return 'R$ ' + (value / 1000000000).toFixed(2) + 'B';
+          } else if (absValue >= 1000000) {
+            // Milhões (1.000.000 a 999.999.999)
+            return 'R$ ' + (value / 1000000).toFixed(2) + 'M';
+          } else if (absValue >= 1000) {
+            // Milhares (1.000 a 999.999)
+            return 'R$ ' + (value / 1000).toFixed(2) + 'K';
+          } else {
+            // Unidades (até 999)
+            return 'R$ ' + value.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+          }
+        },
+        renderChart() {
+          if (!this.chartData) return;
+          
+          this.$nextTick(() => {
+            const ctx = document.getElementById('ufChart');
+            if (!ctx) return;
+            
+            if (this.chart) this.chart.destroy();
+            
+            const label = this.chartData.type === 'uf' 
+              ? 'Total de Despesas por UF' 
+              : 'Despesas por Trimestre';
+            
+            // Detecta a escala baseada no maior valor
+            const maxValue = Math.max(...this.chartData.values);
+            const absMax = Math.abs(maxValue);
+            
+            let divisor = 1;
+            let suffix = '';
+            
+            if (absMax >= 1000000000) {
+              divisor = 1000000000;
+              suffix = 'B';
+            } else if (absMax >= 1000000) {
+              divisor = 1000000;
+              suffix = 'M';
+            } else if (absMax >= 1000) {
+              divisor = 1000;
+              suffix = 'K';
+            }
+            
+            this.chart = new Chart(ctx, {
+              type: 'bar',
+              data: {
+                labels: this.chartData.labels,
+                datasets: [{
+                  label: label,
+                  data: this.chartData.values,
+                  backgroundColor: '#e4572e',
+                }]
+              },
+              options: { 
+                responsive: true, 
+                plugins: { 
+                  legend: { display: false } 
+                },
+                scales: {
+                  y: {
+                    beginAtZero: true,
+                    ticks: {
+                      callback: (value) => {
+                        if (divisor === 1) {
+                          return 'R$ ' + value.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                        } else {
+                          return 'R$ ' + (value / divisor).toFixed(2) + suffix;
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            });
           });
         }
       },

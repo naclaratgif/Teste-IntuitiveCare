@@ -134,3 +134,19 @@ Docs detalhada: `docs/docker_flow.md`
 
 ## Cloud e versionamento
 - Sugerido: Dockerfile + deploy em Railway/Render. (Dockerfile incluido nesta versao)
+
+## Correções Aplicadas
+
+Todas as correções implementadas e testadas estão documentadas em `CORRECOES_APLICADAS.md`.
+
+### Principais Correções:
+- ✅ Correção de mapeamento de campos (snake_case vs PascalCase)
+- ✅ Configuração de CORS na API
+- ✅ Melhoria no tratamento de erros
+- ✅ Formatação de valores monetários em padrão brasileiro
+- ✅ Reposicionamento do gráfico de distribuição
+- ✅ Implementação de modo detalhe (visualização individual)
+- ✅ Tratamento robusto de CNPJs inválidos
+- ✅ Melhorias na renderização do gráfico
+
+Ver `CORRECOES_APLICADAS.md` para detalhes completos de cada correção.

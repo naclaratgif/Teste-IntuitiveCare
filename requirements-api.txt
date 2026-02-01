@@ -1,3 +1,5 @@
 flask==3.0.3
+flask-cors==4.0.0
 pytest==8.3.4
 pg8000==1.30.5
+flask-cors==4.0.0
